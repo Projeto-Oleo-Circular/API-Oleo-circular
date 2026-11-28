@@ -12,6 +12,7 @@ interface SolicitacaoColetaRow {
   data_solicitacao: string | Date;
   data_agendamento: string | Date | null;
   data_conclusao: string | Date | null;
+  deleted_at?: string | Date | null;
 }
 
 export class DBScriptSolicitacaoRepository
@@ -76,6 +77,7 @@ export class DBScriptSolicitacaoRepository
         SELECT *
         FROM solicitacoes_coleta
         WHERE id = $1
+          AND deleted_at IS NULL
         LIMIT 1
         `,
         [id]
@@ -107,6 +109,7 @@ export class DBScriptSolicitacaoRepository
         SELECT *
         FROM solicitacoes_coleta
         WHERE ponto_coleta_id = $1
+          AND deleted_at IS NULL
         ORDER BY data_solicitacao DESC
         `,
         [pontoColetaId]
@@ -189,6 +192,7 @@ export class DBScriptSolicitacaoRepository
         UPDATE solicitacoes_coleta
         SET ${fields.join(', ')}
         WHERE id = $${index}
+          AND deleted_at IS NULL
         RETURNING *
         `,
         values
@@ -221,6 +225,7 @@ export class DBScriptSolicitacaoRepository
         `
         SELECT *
         FROM solicitacoes_coleta
+        WHERE deleted_at IS NULL
         ORDER BY data_solicitacao DESC
         `
       );
@@ -236,6 +241,56 @@ export class DBScriptSolicitacaoRepository
 
       throw new Error(
         `Erro ao buscar todas as solicitações: ${message}`
+      );
+    }
+  }
+
+  async delete(id: number): Promise<void> {
+    try {
+      const result = await pool.query(
+        `
+        UPDATE solicitacoes_coleta
+        SET deleted_at = NOW()
+        WHERE id = $1
+          AND deleted_at IS NULL
+        `,
+        [id]
+      );
+
+      if (result.rowCount === 0) {
+        throw new Error('Solicitação de coleta não encontrada.');
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Erro inesperado';
+
+      throw new Error(
+        `Erro ao excluir solicitação de coleta: ${message}`
+      );
+    }
+  }
+
+  async softDeleteByPontoColetaId(pontoColetaId: number): Promise<void> {
+    try {
+      await pool.query(
+        `
+        UPDATE solicitacoes_coleta
+        SET deleted_at = NOW()
+        WHERE ponto_coleta_id = $1
+          AND deleted_at IS NULL
+        `,
+        [pontoColetaId]
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Erro inesperado';
+
+      throw new Error(
+        `Erro ao excluir solicitações do ponto de coleta: ${message}`
       );
     }
   }
@@ -257,6 +312,7 @@ export class DBScriptSolicitacaoRepository
         SELECT *
         FROM solicitacoes_coleta
         WHERE ponto_coleta_id = $1
+          AND deleted_at IS NULL
           AND status = ANY($2::text[])
         ORDER BY data_solicitacao DESC
         LIMIT 1
@@ -389,6 +445,11 @@ export class DBScriptSolicitacaoRepository
       dataConclusao:
         this.formatToBrasilia(
           data.data_conclusao
+        ),
+
+      deletedAt:
+        this.formatToBrasilia(
+          data.deleted_at
         ),
     };
   }

@@ -345,6 +345,7 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
         LEFT JOIN parceiros_indicadores pi
           ON pi.id = p.parceiro_indicador_id
         WHERE p.email = $1
+          AND p.deleted_at IS NULL
         LIMIT 1
         `,
         [email]
@@ -381,6 +382,7 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
         LEFT JOIN parceiros_indicadores pi
           ON pi.id = p.parceiro_indicador_id
         WHERE p.id = $1
+          AND p.deleted_at IS NULL
         LIMIT 1
         `,
         [id]
@@ -417,6 +419,7 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
         LEFT JOIN parceiros_indicadores pi
           ON pi.id = p.parceiro_indicador_id
         WHERE p.documento = $1
+          AND p.deleted_at IS NULL
         LIMIT 1
         `,
         [documento]
@@ -612,6 +615,7 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
         UPDATE parceiros
         SET ${fields.join(', ')}
         WHERE id = $${index}
+          AND deleted_at IS NULL
         RETURNING *
         `,
         values
@@ -642,8 +646,10 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
     try {
       const result = await pool.query(
         `
-        DELETE FROM parceiros
+        UPDATE parceiros
+        SET deleted_at = NOW()
         WHERE id = $1
+          AND deleted_at IS NULL
         `,
         [id]
       );
@@ -681,6 +687,7 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
           status_aprovacao_parceiro = $1,
           observacao = $2
         WHERE id = $3
+          AND deleted_at IS NULL
         RETURNING *
         `,
         [
@@ -725,6 +732,7 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
         LEFT JOIN parceiros_indicadores pi
           ON pi.id = p.parceiro_indicador_id
         WHERE p.status_aprovacao_parceiro = $1
+          AND p.deleted_at IS NULL
         `,
         [status]
       );
@@ -752,6 +760,7 @@ async findByIndicadorOrigemId(
     SELECT *
     FROM parceiros
     WHERE indicador_origem_id = $1
+      AND deleted_at IS NULL
     LIMIT 1
     `,
     [indicadorId]
@@ -776,6 +785,7 @@ async findByIndicadorOrigemId(
         FROM parceiros p
         LEFT JOIN parceiros_indicadores pi
           ON pi.id = p.parceiro_indicador_id
+        WHERE p.deleted_at IS NULL
         ORDER BY p.criado_em DESC
         `
       );
@@ -829,6 +839,7 @@ async findByIndicadorOrigemId(
         UPDATE parceiros
         SET senha_hash = $1
         WHERE email = $2
+          AND deleted_at IS NULL
         RETURNING id
         `,
         [
@@ -900,6 +911,8 @@ async findByIndicadorOrigemId(
         data.indicador_origem_id ?? null,
     primeiroAcesso:
         data.primeiro_acesso ?? false,
+    deletedAt:
+        data.deleted_at ?? null,
     } as Parceiro;
   }
 }

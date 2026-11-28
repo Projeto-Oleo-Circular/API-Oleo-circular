@@ -98,6 +98,7 @@ export class DBScriptPontoColetaRepository
         SELECT *
         FROM pontos_coleta
         WHERE id = $1
+          AND deleted_at IS NULL
         LIMIT 1
         `,
         [id]
@@ -129,6 +130,7 @@ export class DBScriptPontoColetaRepository
         SELECT *
         FROM pontos_coleta
         WHERE parceiro_id = $1
+          AND deleted_at IS NULL
         ORDER BY criado_em DESC
         `,
         [parceiroId]
@@ -297,6 +299,7 @@ export class DBScriptPontoColetaRepository
         UPDATE pontos_coleta
         SET ${fields.join(', ')}
         WHERE id = $${index}
+          AND deleted_at IS NULL
         RETURNING *
         `,
         values
@@ -339,6 +342,7 @@ export class DBScriptPontoColetaRepository
           status_aprovacao_ponto_coleta = $1,
           updated = $2
         WHERE id = $3
+          AND deleted_at IS NULL
         RETURNING *
         `,
         [
@@ -375,6 +379,7 @@ export class DBScriptPontoColetaRepository
         `
         SELECT *
         FROM pontos_coleta
+        WHERE deleted_at IS NULL
         ORDER BY criado_em DESC
         `
       );
@@ -398,8 +403,12 @@ export class DBScriptPontoColetaRepository
     try {
       const result = await pool.query(
         `
-        DELETE FROM pontos_coleta
+        UPDATE pontos_coleta
+        SET
+          deleted_at = NOW(),
+          updated = NOW()
         WHERE id = $1
+          AND deleted_at IS NULL
         `,
         [id]
       );
@@ -480,6 +489,9 @@ export class DBScriptPontoColetaRepository
 
       atualizadoEm:
         data.updated,
+
+      deletedAt:
+        data.deleted_at ?? null,
 
       latitude:
         data.latitude,

@@ -96,6 +96,7 @@ export interface PontoColeta {
   statusBombona?: string;
   statusAprovacaoPontoColeta?: string;
   atualizadoEm?: Date;
+  deletedAt?: Date | null;
   longitude: string;
   latitude: string;
 }

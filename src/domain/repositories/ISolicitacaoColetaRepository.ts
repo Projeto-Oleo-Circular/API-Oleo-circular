@@ -7,4 +7,6 @@ export interface ISolicitacaoColetaRepository {
   findAtivaByPontoColetaId(pontoColetaId: number): Promise<SolicitacaoColeta | null>;
   update(id: number, data: Partial<SolicitacaoColeta>): Promise<SolicitacaoColeta>;
   findAll(): Promise<SolicitacaoColeta[]>;
+  delete(id: number): Promise<void>;
+  softDeleteByPontoColetaId(pontoColetaId: number): Promise<void>;
 }

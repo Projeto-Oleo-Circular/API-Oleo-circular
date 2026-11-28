@@ -8,4 +8,5 @@ export interface SolicitacaoColeta {
   dataSolicitacao: string;
   dataAgendamento?: string | null;
   dataConclusao?: string | null;
+  deletedAt?: string | null;
 }

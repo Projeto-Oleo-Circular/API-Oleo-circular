@@ -18,8 +18,6 @@ export interface Parceiro {
   responsavelLegal: string;
   indicadorOrigemId?: number | null;
   primeiroAcesso?: boolean;
-  
-  
-
+  deletedAt?: Date | string | null;
 }
 

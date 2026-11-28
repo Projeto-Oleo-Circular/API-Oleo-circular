@@ -14,6 +14,9 @@ import{AdminManageUseCase } from '../../../domain/use-cases/admin/AdminManageUse
 import { CriarParceiroUseCase } from '../../../domain/use-cases/parceiro/CriarParceiroUseCase';
 import { AtualizarAdminUseCase } from '../../../domain/use-cases/admin/AtualizarAdminUseCase';
 import { CriarSolicitacaoColetaAdminUseCase } from '../../../domain/use-cases/admin/CriarSolicitacaoColetaAdminUseCase';
+import { ExcluirParceiroAdminUseCase } from '../../../domain/use-cases/admin/ExcluirParceiroAdminUseCase';
+import { ExcluirPontoColetaAdminUseCase } from '../../../domain/use-cases/admin/ExcluirPontoColetaAdminUseCase';
+import { ExcluirSolicitacaoColetaAdminUseCase } from '../../../domain/use-cases/admin/ExcluirSolicitacaoColetaAdminUseCase';
 export class AdminController {
   constructor(
     private readonly loginAdminUseCase: LoginAdminUseCase,
@@ -28,7 +31,10 @@ export class AdminController {
     private readonly adminUseCase: AdminManageUseCase ,
     private readonly criarParceiroUseCase: CriarParceiroUseCase,
     private readonly criarSolicitacaoColetaAdminUseCase: CriarSolicitacaoColetaAdminUseCase,
-    private readonly atualizarAdminUseCase: AtualizarAdminUseCase
+    private readonly atualizarAdminUseCase: AtualizarAdminUseCase,
+    private readonly excluirParceiroAdminUseCase: ExcluirParceiroAdminUseCase,
+    private readonly excluirPontoColetaAdminUseCase: ExcluirPontoColetaAdminUseCase,
+    private readonly excluirSolicitacaoColetaAdminUseCase: ExcluirSolicitacaoColetaAdminUseCase
 
 ) {}
 
@@ -223,13 +229,46 @@ export class AdminController {
     }
   }
 
-  async excluirParceiro(req: Request, res: Response) {
+  private handleDeleteError(res: Response, error: unknown): void {
+    const message = error instanceof Error ? error.message : 'Erro inesperado';
+    let statusCode = 400;
+    if (/não encontrad[oa]/i.test(message)) {
+      statusCode = 404;
+    } else if (/não é possível excluir/i.test(message)) {
+      statusCode = 409;
+    }
+    res.status(statusCode).json({ message });
+  }
+
+  private parseIdParam(idParam: string | string[] | undefined): number {
+    const raw = Array.isArray(idParam) ? idParam[0] : idParam;
+    return Number(raw);
+  }
+
+  async excluirParceiro(req: Request, res: Response): Promise<void> {
     try {
-      await this.adminUseCase.excluirParceiro(Number(req.params.id));
+      await this.excluirParceiroAdminUseCase.execute(this.parseIdParam(req.params.id));
       res.status(204).send();
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Erro inesperado';
-      res.status(400).json({ message });
+      this.handleDeleteError(res, error);
+    }
+  }
+
+  async excluirPonto(req: Request, res: Response): Promise<void> {
+    try {
+      await this.excluirPontoColetaAdminUseCase.execute(this.parseIdParam(req.params.id));
+      res.status(204).send();
+    } catch (error) {
+      this.handleDeleteError(res, error);
+    }
+  }
+
+  async excluirSolicitacaoColeta(req: Request, res: Response): Promise<void> {
+    try {
+      await this.excluirSolicitacaoColetaAdminUseCase.execute(this.parseIdParam(req.params.id));
+      res.status(204).send();
+    } catch (error) {
+      this.handleDeleteError(res, error);
     }
   }
 

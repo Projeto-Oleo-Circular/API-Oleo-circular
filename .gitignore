@@ -2,3 +2,4 @@ node_modules/
 dist/
 .env
 scripts/
+docker-compose.local.yml

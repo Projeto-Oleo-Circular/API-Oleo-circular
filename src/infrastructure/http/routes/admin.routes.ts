@@ -22,6 +22,9 @@ import { CriarParceiroUseCase } from '../../../domain/use-cases/parceiro/CriarPa
 import { AtualizarAdminUseCase } from '../../../domain/use-cases/admin/AtualizarAdminUseCase';
 
 import { CriarSolicitacaoColetaAdminUseCase } from '../../../domain/use-cases/admin/CriarSolicitacaoColetaAdminUseCase';
+import { ExcluirParceiroAdminUseCase } from '../../../domain/use-cases/admin/ExcluirParceiroAdminUseCase';
+import { ExcluirPontoColetaAdminUseCase } from '../../../domain/use-cases/admin/ExcluirPontoColetaAdminUseCase';
+import { ExcluirSolicitacaoColetaAdminUseCase } from '../../../domain/use-cases/admin/ExcluirSolicitacaoColetaAdminUseCase';
 
 // Controllers
 import { AdminController } from '../controllers/AdminController';
@@ -82,6 +85,17 @@ const criarSolicitacaoColetaAdminUseCase = new CriarSolicitacaoColetaAdminUseCas
   parceiroRepository
 );
 
+const excluirParceiroAdminUseCase = new ExcluirParceiroAdminUseCase(
+  parceiroRepository,
+  pontoColetaRepository,
+  solicitacaoRepository
+);
+const excluirPontoColetaAdminUseCase = new ExcluirPontoColetaAdminUseCase(
+  pontoColetaRepository,
+  solicitacaoRepository
+);
+const excluirSolicitacaoColetaAdminUseCase = new ExcluirSolicitacaoColetaAdminUseCase(solicitacaoRepository);
+
 // ===================== INSTANCIAR CONTROLLERS =====================
 const adminController = new AdminController(
   loginAdminUseCase,
@@ -95,8 +109,11 @@ const adminController = new AdminController(
   getUser,
   adminManageUseCase,
   criarParceiroUseCase,
-    criarSolicitacaoColetaAdminUseCase,
-    atualizarAdminUseCase
+  criarSolicitacaoColetaAdminUseCase,
+  atualizarAdminUseCase,
+  excluirParceiroAdminUseCase,
+  excluirPontoColetaAdminUseCase,
+  excluirSolicitacaoColetaAdminUseCase
 );
 
 
@@ -279,6 +296,36 @@ router.get('/parceiros', (req, res) => adminController.listarParceiros(req, res)
  */
 router.patch('/parceiros/:id/status', (req, res) => adminController.atualizarStatusParceiro(req, res));
 
+/**
+ * @swagger
+ * /admin/parceiros/{id}:
+ *   delete:
+ *     summary: Exclui um parceiro em cascata (apenas admin)
+ *     description: Realiza exclusão lógica do parceiro, de todos os seus pontos de coleta e de todas as solicitações de coleta vinculadas (em curso e concluídas).
+ *     tags: [Admin - Parceiros]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID do parceiro
+ *     responses:
+ *       204:
+ *         description: Parceiro, pontos e solicitações vinculadas excluídos com sucesso
+ *       400:
+ *         description: ID inválido
+ *       401:
+ *         description: Não autenticado
+ *       403:
+ *         description: Acesso negado (não é admin)
+ *       404:
+ *         description: Parceiro não encontrado
+ */
+router.delete('/parceiros/:id', (req, res) => adminController.excluirParceiro(req, res));
+
 // =================================================================
 // ===== PONTOS DE COLETA ==========================================
 // =================================================================
@@ -381,6 +428,36 @@ router.get('/pontos', (req, res) => adminController.listarPontos(req, res));
  *         description: Acesso negado (não é admin)
  */
 router.patch('/pontos/:id/status', (req, res) => adminController.atualizarStatusPonto(req, res));
+
+/**
+ * @swagger
+ * /admin/pontos/{id}:
+ *   delete:
+ *     summary: Exclui um ponto de coleta em cascata (apenas admin)
+ *     description: Realiza exclusão lógica do ponto de coleta e de todas as solicitações de coleta vinculadas (em curso e concluídas), mantendo o parceiro intacto.
+ *     tags: [Admin - Pontos de Coleta]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID do ponto de coleta
+ *     responses:
+ *       204:
+ *         description: Ponto de coleta e solicitações vinculadas excluídos com sucesso
+ *       400:
+ *         description: ID inválido
+ *       401:
+ *         description: Não autenticado
+ *       403:
+ *         description: Acesso negado (não é admin)
+ *       404:
+ *         description: Ponto de coleta não encontrado
+ */
+router.delete('/pontos/:id', (req, res) => adminController.excluirPonto(req, res));
 
 // =================================================================
 // ===== SOLICITAÇÕES DE COLETA ====================================
@@ -540,6 +617,35 @@ router.post('/solicitacoes-coleta', (req, res) =>
  *         description: Acesso negado (não é admin)
  */
 router.patch('/solicitacoes-coleta/:id/status', (req, res) => adminController.atualizarStatus(req, res));
+
+/**
+ * @swagger
+ * /admin/solicitacoes-coleta/{id}:
+ *   delete:
+ *     summary: Exclui uma solicitação de coleta (apenas admin)
+ *     tags: [Admin - Solicitações]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *         description: ID da solicitação de coleta
+ *     responses:
+ *       204:
+ *         description: Solicitação de coleta excluída com sucesso
+ *       400:
+ *         description: ID inválido
+ *       401:
+ *         description: Não autenticado
+ *       403:
+ *         description: Acesso negado (não é admin)
+ *       404:
+ *         description: Solicitação de coleta não encontrada
+ */
+router.delete('/solicitacoes-coleta/:id', (req, res) => adminController.excluirSolicitacaoColeta(req, res));
 
 // =================================================================
 // ===== CRUD - ADMINISTRADORES (apenas admin) ====================
