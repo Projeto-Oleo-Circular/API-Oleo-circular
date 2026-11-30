@@ -1,10 +1,10 @@
 export interface Parceiro {
   id: number;
-  email: string;
-  senhaHash: string;
-  documento: string;
-  razaoSocial: string; 
-  nome: string; 
+  email: string | null;
+  senhaHash: string | null;
+  documento: string | null;
+  razaoSocial: string | null; 
+  nome: string | null; 
   telefone?: string | null;
   redesSociais?: string[] | null;
   aceiteMarketing: boolean;
@@ -14,8 +14,8 @@ export interface Parceiro {
   statusAprovacaoParceiro: 'PENDENTE' | 'APROVADO' | 'REJEITADO';
   tipoPorte?: 'PEQUENO' | 'MEDIO' | 'GRANDE';
   criadoEm: string;
-  tipoPessoa: null;
-  responsavelLegal: string;
+  tipoPessoa: 'FISICA' | 'JURIDICA' | null;
+  responsavelLegal?: string | null;
   indicadorOrigemId?: number | null;
   primeiroAcesso?: boolean;
   deletedAt?: Date | string | null;

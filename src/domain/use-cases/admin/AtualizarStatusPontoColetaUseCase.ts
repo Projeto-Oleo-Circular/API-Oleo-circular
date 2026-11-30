@@ -45,20 +45,24 @@ export class AtualizarStatusPontoColetaUseCase {
         observacao ?? null,
       );
 
-    try {
-      const template = renderParceiroStatusEmail({
-        nome: parceiro.razaoSocial,
-        status,
-        observacao: status === 'REJEITADO' ? observacao : undefined,
-      });
+    let emailNotificado = false;
+    if (parceiro.email?.trim()) {
+      try {
+        const template = renderParceiroStatusEmail({
+          nome: parceiro.razaoSocial || parceiro.nome || 'Parceiro',
+          status,
+          observacao: status === 'REJEITADO' ? observacao : undefined,
+        });
 
-      await EmailService.send({
-        to: parceiro.email,
-        subject: template.subject,
-        html: template.html,
-      });
-    } catch (error) {
-      console.error('Erro ao enviar e-mail de status de ponto:', error);
+        await EmailService.send({
+          to: parceiro.email.trim(),
+          subject: template.subject,
+          html: template.html,
+        });
+        emailNotificado = true;
+      } catch (error) {
+        console.error('Erro ao enviar e-mail de status de ponto:', error);
+      }
     }
 
     return {
@@ -67,6 +71,7 @@ export class AtualizarStatusPontoColetaUseCase {
       cep: pontoAtualizado.cep,
       bairro: pontoAtualizado.bairro,
       statusAprovacaoPontoColeta: pontoAtualizado.statusAprovacaoPontoColeta,
+      emailNotificado,
     };
   }
 }

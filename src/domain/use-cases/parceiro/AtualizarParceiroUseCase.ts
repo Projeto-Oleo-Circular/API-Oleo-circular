@@ -61,6 +61,10 @@ export class AtualizarParceiroUseCase {
         throw new Error('Para alterar a senha, você precisa informar a senha atual.');
       }
 
+      if (!parceiroExistente.senhaHash) {
+        throw new Error('Esta conta ainda não possui senha cadastrada.');
+      }
+
       const senhaValida = await bcrypt.compare(dados.senhaAtual, parceiroExistente.senhaHash);
       if (!senhaValida) {
         throw new Error('A senha atual está incorreta.');

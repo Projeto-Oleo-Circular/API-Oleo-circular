@@ -4,6 +4,7 @@ import { GetPontoColetaUseCase } from '../../../domain/use-cases/pontoColeta/Get
 import { AtualizarPontoColetaUseCase } from '../../../domain/use-cases/pontoColeta/UpdatePontoColetaUseCase';
 import { CriarPontoColetaUseCase } from '../../../domain/use-cases/pontoColeta/CriarPontoColetaUseCase';
 import { IPontoColetaRepository } from '../../../domain/repositories/IPontoColetaRepository';
+import { historicoAdminService } from '../../services/HistoricoAdminService';
 
 export class PontoColetaController {
   constructor(
@@ -64,6 +65,14 @@ async create(req: Request, res: Response): Promise<void> {
       };
 
       const result = await this.criarPontoColetaUseCase.execute(dados);
+      void historicoAdminService.registrar({
+        req,
+        acao: 'CRIAR',
+        entidade: 'PONTO_COLETA',
+        entidadeId: (result as { id?: number })?.id ?? null,
+        descricao: `Cadastrou o ponto de coleta ${req.body?.nomePontoColeta || `#${(result as { id?: number })?.id ?? ''}`}`,
+        detalhes: { parceiroId: parceiroIdAlvo ?? null },
+      });
       res.status(201).json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro interno do servidor';
@@ -104,6 +113,13 @@ async create(req: Request, res: Response): Promise<void> {
       };
 
       const pontoColetaAtualizado = await this.atualizarPontoColetaUseCase.execute(input);
+      void historicoAdminService.registrar({
+        req,
+        acao: 'EDITAR',
+        entidade: 'PONTO_COLETA',
+        entidadeId: Number(id) || null,
+        descricao: `Editou o ponto de coleta ${(pontoColetaAtualizado as { nomePontoColeta?: string })?.nomePontoColeta || `#${id}`}`,
+      });
       res.status(200).json(pontoColetaAtualizado);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';

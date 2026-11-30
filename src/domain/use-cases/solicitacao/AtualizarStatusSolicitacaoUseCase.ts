@@ -80,24 +80,26 @@ export class AtualizarStatusSolicitacaoUseCase {
       updatePayload,
     );
 
-    const coletaStatus = statusToColetaStatus(data.status);
-    const endereco = `${pontoColeta.logradouro}, ${pontoColeta.numero} - ${pontoColeta.bairro}`;
+    if (parceiro.email?.trim()) {
+      const coletaStatus = statusToColetaStatus(data.status);
+      const endereco = `${pontoColeta.logradouro}, ${pontoColeta.numero} - ${pontoColeta.bairro}`;
 
-    const emailTemplate = renderColetaEmail({
-      nome: parceiro.razaoSocial,
-      endereco,
-      dataColeta: data.dataAgendamento,
-      status: coletaStatus,
-      observacao: data.observacoes,
-    });
+      const emailTemplate = renderColetaEmail({
+        nome: parceiro.razaoSocial || parceiro.nome || 'Parceiro',
+        endereco,
+        dataColeta: data.dataAgendamento,
+        status: coletaStatus,
+        observacao: data.observacoes,
+      });
 
-    EmailService.send({
-      to: parceiro.email,
-      subject: `Atualização de status da coleta #${solicitacaoAtualizada.id}`,
-      html: emailTemplate.html,
-    }).catch((error) => {
-      console.error('Falha ao enviar notificação de status da coleta por e-mail:', error);
-    });
+      EmailService.send({
+        to: parceiro.email.trim(),
+        subject: `Atualização de status da coleta #${solicitacaoAtualizada.id}`,
+        html: emailTemplate.html,
+      }).catch((error) => {
+        console.error('Falha ao enviar notificação de status da coleta por e-mail:', error);
+      });
+    }
 
     return solicitacaoAtualizada;
   }

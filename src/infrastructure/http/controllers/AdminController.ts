@@ -17,6 +17,11 @@ import { CriarSolicitacaoColetaAdminUseCase } from '../../../domain/use-cases/ad
 import { ExcluirParceiroAdminUseCase } from '../../../domain/use-cases/admin/ExcluirParceiroAdminUseCase';
 import { ExcluirPontoColetaAdminUseCase } from '../../../domain/use-cases/admin/ExcluirPontoColetaAdminUseCase';
 import { ExcluirSolicitacaoColetaAdminUseCase } from '../../../domain/use-cases/admin/ExcluirSolicitacaoColetaAdminUseCase';
+import {
+  AcaoHistoricoAdmin,
+  EntidadeHistoricoAdmin,
+} from '../../../domain/entities/HistoricoAdmin';
+import { historicoAdminService } from '../../services/HistoricoAdminService';
 export class AdminController {
   constructor(
     private readonly loginAdminUseCase: LoginAdminUseCase,
@@ -65,6 +70,27 @@ export class AdminController {
         observacao,
       );
 
+      const acaoStatus: AcaoHistoricoAdmin =
+        status === 'APROVADO'
+          ? 'APROVAR'
+          : status === 'REJEITADO'
+            ? 'REJEITAR'
+            : 'ATUALIZAR_STATUS';
+      const nomeParceiro = result.razaoSocial || `#${parceiroId}`;
+      void historicoAdminService.registrar({
+        req,
+        acao: acaoStatus,
+        entidade: 'PARCEIRO',
+        entidadeId: parceiroId,
+        descricao:
+          status === 'APROVADO'
+            ? `Aprovou o parceiro ${nomeParceiro}`
+            : status === 'REJEITADO'
+              ? `Rejeitou o parceiro ${nomeParceiro}`
+              : `Alterou status do parceiro ${nomeParceiro} para ${status}`,
+        detalhes: { status, ...(observacao ? { observacao } : {}) },
+      });
+
       res.status(200).json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
@@ -87,6 +113,26 @@ export class AdminController {
         status,
         observacao,
       );
+
+      const acaoStatus: AcaoHistoricoAdmin =
+        status === 'APROVADO'
+          ? 'APROVAR'
+          : status === 'REJEITADO'
+            ? 'REJEITAR'
+            : 'ATUALIZAR_STATUS';
+      void historicoAdminService.registrar({
+        req,
+        acao: acaoStatus,
+        entidade: 'PONTO_COLETA',
+        entidadeId: Number(pontoId),
+        descricao:
+          status === 'APROVADO'
+            ? `Aprovou o ponto de coleta #${pontoId}`
+            : status === 'REJEITADO'
+              ? `Rejeitou o ponto de coleta #${pontoId}`
+              : `Alterou status do ponto de coleta #${pontoId} para ${status}`,
+        detalhes: { status, ...(observacao ? { observacao } : {}) },
+      });
 
       res.status(200).json(result);
     } catch (error) {
@@ -169,6 +215,23 @@ export class AdminController {
         req.body,
       );
 
+      void historicoAdminService.registrar({
+        req,
+        acao: 'ATUALIZAR_STATUS',
+        entidade: 'SOLICITACAO_COLETA',
+        entidadeId: solicitacaoId,
+        descricao: `Alterou o status da solicitação #${solicitacaoId} para ${req.body?.status ?? result.status}`,
+        detalhes: {
+          status: req.body?.status ?? result.status,
+          ...(req.body?.volumeColetado !== undefined
+            ? { volumeColetado: req.body.volumeColetado }
+            : {}),
+          ...(req.body?.dataAgendamento
+            ? { dataAgendamento: req.body.dataAgendamento }
+            : {}),
+        },
+      });
+
       res.status(200).json(result);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
@@ -189,6 +252,14 @@ export class AdminController {
     async criarAdmin(req: Request, res: Response) {
     try {
       const admin = await this.adminUseCase.criarAdmin(req.body);
+      void historicoAdminService.registrar({
+        req,
+        acao: 'CRIAR',
+        entidade: 'ADMIN',
+        entidadeId: admin.id,
+        descricao: `Criou o administrador ${admin.nome} (${admin.email})`,
+        detalhes: { nivelAcesso: admin.nivelAcesso },
+      });
       res.status(201).json(admin);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
@@ -211,7 +282,21 @@ export class AdminController {
   // PARCEIRO
   async criarParceiro(req: Request, res: Response) {
     try {
-      const parceiro = await this.criarParceiroUseCase.execute(req.body)
+      const parceiro = await this.criarParceiroUseCase.execute(req.body, {
+        criadoPorAdmin: true,
+      });
+      const nomeParceiro = req.body?.razaoSocial || req.body?.nome || 'Novo parceiro';
+      void historicoAdminService.registrar({
+        req,
+        acao: 'CRIAR',
+        entidade: 'PARCEIRO',
+        descricao: `Cadastrou o parceiro ${nomeParceiro}`,
+        detalhes: {
+          tipoParceiro: req.body?.tipoParceiro ?? null,
+          comEmail: Boolean(req.body?.email?.trim?.()),
+          comDocumento: Boolean(req.body?.documento?.trim?.()),
+        },
+      });
       res.status(201).json(parceiro);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
@@ -221,7 +306,20 @@ export class AdminController {
 
   async atualizarParceiro(req: Request, res: Response) {
     try {
-      const parceiro = await this.adminUseCase.atualizarParceiro(Number(req.params.id), req.body);
+      const parceiroId = Number(req.params.id);
+      const parceiro = await this.adminUseCase.atualizarParceiro(parceiroId, req.body);
+      const nomeParceiro = parceiro.razaoSocial || parceiro.nome || `#${parceiroId}`;
+      void historicoAdminService.registrar({
+        req,
+        acao: 'EDITAR',
+        entidade: 'PARCEIRO',
+        entidadeId: parceiroId,
+        descricao: `Editou os dados do parceiro ${nomeParceiro}`,
+        detalhes: {
+          camposAlterados: Object.keys(req.body || {}).filter((k) => k !== 'senha'),
+          senhaAtualizada: Boolean(req.body?.senha),
+        },
+      });
       res.json(parceiro);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Erro inesperado';
@@ -247,7 +345,15 @@ export class AdminController {
 
   async excluirParceiro(req: Request, res: Response): Promise<void> {
     try {
-      await this.excluirParceiroAdminUseCase.execute(this.parseIdParam(req.params.id));
+      const id = this.parseIdParam(req.params.id);
+      await this.excluirParceiroAdminUseCase.execute(id);
+      void historicoAdminService.registrar({
+        req,
+        acao: 'EXCLUIR',
+        entidade: 'PARCEIRO',
+        entidadeId: id,
+        descricao: `Excluiu o parceiro #${id} (e seus pontos e solicitações vinculadas)`,
+      });
       res.status(204).send();
     } catch (error) {
       this.handleDeleteError(res, error);
@@ -256,7 +362,15 @@ export class AdminController {
 
   async excluirPonto(req: Request, res: Response): Promise<void> {
     try {
-      await this.excluirPontoColetaAdminUseCase.execute(this.parseIdParam(req.params.id));
+      const id = this.parseIdParam(req.params.id);
+      await this.excluirPontoColetaAdminUseCase.execute(id);
+      void historicoAdminService.registrar({
+        req,
+        acao: 'EXCLUIR',
+        entidade: 'PONTO_COLETA',
+        entidadeId: id,
+        descricao: `Excluiu o ponto de coleta #${id} (e suas solicitações vinculadas)`,
+      });
       res.status(204).send();
     } catch (error) {
       this.handleDeleteError(res, error);
@@ -265,7 +379,15 @@ export class AdminController {
 
   async excluirSolicitacaoColeta(req: Request, res: Response): Promise<void> {
     try {
-      await this.excluirSolicitacaoColetaAdminUseCase.execute(this.parseIdParam(req.params.id));
+      const id = this.parseIdParam(req.params.id);
+      await this.excluirSolicitacaoColetaAdminUseCase.execute(id);
+      void historicoAdminService.registrar({
+        req,
+        acao: 'EXCLUIR',
+        entidade: 'SOLICITACAO_COLETA',
+        entidadeId: id,
+        descricao: `Excluiu a solicitação de coleta #${id}`,
+      });
       res.status(204).send();
     } catch (error) {
       this.handleDeleteError(res, error);
@@ -285,6 +407,14 @@ async criarIndicador(
       await this.adminUseCase.criarIndicador(
         req.body
       );
+
+    void historicoAdminService.registrar({
+      req,
+      acao: 'CRIAR',
+      entidade: 'PARCEIRO_INDICADOR',
+      entidadeId: indicador.id,
+      descricao: `Cadastrou o parceiro indicador ${indicador.nome}`,
+    });
 
     res.status(201).json(indicador);
   } catch (error) {
@@ -415,6 +545,14 @@ async atualizarIndicador(
           req.body
         );
 
+    void historicoAdminService.registrar({
+      req,
+      acao: 'EDITAR',
+      entidade: 'PARCEIRO_INDICADOR',
+      entidadeId: indicadorId,
+      descricao: `Atualizou o parceiro indicador ${indicador.nome || `#${indicadorId}`}`,
+    });
+
     res.status(200).json(
       indicador
     );
@@ -459,6 +597,14 @@ async excluirIndicador(
       .excluirIndicador(
         indicadorId
       );
+
+    void historicoAdminService.registrar({
+      req,
+      acao: 'EXCLUIR',
+      entidade: 'PARCEIRO_INDICADOR',
+      entidadeId: indicadorId,
+      descricao: `Excluiu o parceiro indicador #${indicadorId}`,
+    });
 
     res.status(204).send();
   } catch (error) {
@@ -625,6 +771,15 @@ async listarPontosIndicador(
         nivelAcesso,
       });
 
+      void historicoAdminService.registrar({
+        req,
+        acao: 'EDITAR',
+        entidade: 'ADMIN',
+        entidadeId: adminAtualizado.id,
+        descricao: `Atualizou o perfil do administrador ${adminAtualizado.nome}`,
+        detalhes: { senhaAlterada: Boolean(novaSenha) },
+      });
+
       res.status(200).json({
         id: adminAtualizado.id,
         nome: adminAtualizado.nome,
@@ -636,16 +791,57 @@ async listarPontosIndicador(
       const message = error.message || 'Erro inesperado ao atualizar administrador';
       res.status(400).json({ message });
     }
-  }async criar(req: Request, res: Response) {
-    try {
+  }
 
+  async criar(req: Request, res: Response) {
+    try {
       const result = await this.criarSolicitacaoColetaAdminUseCase.execute(req.body);
+      void historicoAdminService.registrar({
+        req,
+        acao: 'CRIAR',
+        entidade: 'SOLICITACAO_COLETA',
+        entidadeId: result.solicitacao?.id ?? null,
+        descricao: `Criou a solicitação de coleta #${result.solicitacao?.id ?? ''} para o ponto #${req.body?.pontoColetaId ?? ''}`,
+        detalhes: {
+          pontoColetaId: req.body?.pontoColetaId,
+          volumeInformado: req.body?.volumeInformado,
+        },
+      });
       return res.status(201).json(result);
     } catch (error) {
       if (error instanceof Error) {
         return res.status(400).json({ message: error.message });
       }
       return res.status(500).json({ message: 'Erro interno do servidor.' });
+    }
+  }
+
+  async listarHistorico(req: Request, res: Response): Promise<void> {
+    try {
+      const entidade = typeof req.query.entidade === 'string' && req.query.entidade.trim()
+        ? (req.query.entidade.trim() as EntidadeHistoricoAdmin)
+        : undefined;
+      const acao = typeof req.query.acao === 'string' && req.query.acao.trim()
+        ? (req.query.acao.trim() as AcaoHistoricoAdmin)
+        : undefined;
+      const adminId = req.query.adminId ? Number(req.query.adminId) : undefined;
+      const busca = typeof req.query.busca === 'string' ? req.query.busca : undefined;
+      const page = req.query.page ? Number(req.query.page) : 1;
+      const limit = req.query.limit ? Number(req.query.limit) : 15;
+
+      const resultado = await historicoAdminService.listar({
+        entidade,
+        acao,
+        adminId: adminId && !Number.isNaN(adminId) ? adminId : undefined,
+        busca,
+        page,
+        limit,
+      });
+
+      res.status(200).json(resultado);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Erro ao listar histórico de movimentações';
+      res.status(400).json({ message });
     }
   }
 

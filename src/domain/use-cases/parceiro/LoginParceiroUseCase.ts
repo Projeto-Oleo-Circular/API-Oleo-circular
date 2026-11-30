@@ -16,7 +16,7 @@ export class LoginParceiroUseCase {
     const data = parsed.data;
     const parceiro = await this.parceiroRepository.findByEmail(data.email);
 
-    if (!parceiro) {
+    if (!parceiro || !parceiro.email || !parceiro.senhaHash) {
       throw new Error('Credenciais inválidas');
     }
 

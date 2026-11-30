@@ -28,26 +28,31 @@ export class AtualizarStatusParceiroUseCase {
       );
     }
 
-    // Substitua a chamada antiga do EmailService por esta:
-    try {
-      const template = renderParceiroStatusEmail({
-        nome: parceiroAtualizado.razaoSocial,
-        status: status,
-        observacao: status === 'REJEITADO' ? observacao : undefined,
-      });
+    let emailNotificado = false;
+    if (parceiroAtualizado.email?.trim()) {
+      try {
+        const template = renderParceiroStatusEmail({
+          nome: parceiroAtualizado.razaoSocial || parceiroAtualizado.nome || 'Parceiro',
+          status: status,
+          observacao: status === 'REJEITADO' ? observacao : undefined,
+        });
 
-      await EmailService.send({
-        to: parceiroAtualizado.email,
-        subject: template.subject,
-        html: template.html,
-      });
-    } catch (error) {
-      console.error('Erro ao enviar e-mail de status do parceiro:', error);
+        await EmailService.send({
+          to: parceiroAtualizado.email.trim(),
+          subject: template.subject,
+          html: template.html,
+        });
+        emailNotificado = true;
+      } catch (error) {
+        console.error('Erro ao enviar e-mail de status do parceiro:', error);
+      }
     }
+
     return {
       id: parceiroAtualizado.id,
       razaoSocial: parceiroAtualizado.razaoSocial,
       statusAprovacaoParceiro: parceiroAtualizado.statusAprovacaoParceiro,
+      emailNotificado,
     };
   }
 }

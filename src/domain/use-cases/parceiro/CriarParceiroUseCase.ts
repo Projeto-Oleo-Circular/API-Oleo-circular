@@ -6,6 +6,15 @@ import { IPontoColetaRepository } from '../../repositories/IPontoColetaRepositor
 import { EmailService } from '../../../infrastructure/services/Email/EmailService';
 import { renderParceiroStatusEmail } from '../../../infrastructure/services/Email/templates/parceiroUserTemplateEmail/parceiro.template';
 import { Documento } from '../../value-objects/Documento';
+import { Email } from '../../value-objects/Email';
+
+export interface CriarParceiroInput extends Partial<CriarParceiroDTO> {
+  nomePontoColeta?: string | null;
+}
+
+export interface CriarParceiroOptions {
+  criadoPorAdmin?: boolean;
+}
 
 export class CriarParceiroUseCase {
   constructor(
@@ -13,26 +22,87 @@ export class CriarParceiroUseCase {
     private readonly pontoColetaRepository: IPontoColetaRepository
   ) {}
 
-  async execute(data: CriarParceiroDTO) {
+  async execute(data: CriarParceiroInput, options?: CriarParceiroOptions) {
     // ============================================================
-    // 1. VALIDAÇÕES BÁSICAS
+    // 1. NORMALIZAÇÃO E VALIDAÇÕES BÁSICAS
     // ============================================================
 
-    if (!data.tipoPessoa) {
-      throw new Error('Tipo de pessoa é obrigatório');
+    const isAdminRoute = Boolean(options?.criadoPorAdmin);
+    const criadoPorAdmin =
+      isAdminRoute || data.comoConheceu === 'Criado pelo Administrador';
+
+    const emailNormalizado =
+      typeof data.email === 'string' && data.email.trim() !== ''
+        ? data.email.trim().toLowerCase()
+        : null;
+
+    const documentoNormalizado =
+      typeof data.documento === 'string' && data.documento.replace(/\D/g, '') !== ''
+        ? data.documento.replace(/\D/g, '')
+        : null;
+
+    const senhaInformada =
+      typeof data.senha === 'string' && data.senha.trim() !== ''
+        ? data.senha
+        : null;
+
+    const nomeNormalizado =
+      typeof data.nome === 'string' && data.nome.trim() !== ''
+        ? data.nome.trim()
+        : null;
+
+    const razaoSocialNormalizada =
+      typeof data.razaoSocial === 'string' && data.razaoSocial.trim() !== ''
+        ? data.razaoSocial.trim()
+        : null;
+
+    const tipoPessoa: 'FISICA' | 'JURIDICA' | null =
+      data.tipoPessoa === 'FISICA' || data.tipoPessoa === 'JURIDICA'
+        ? data.tipoPessoa
+        : null;
+
+    if (!isAdminRoute) {
+      if (!tipoPessoa) {
+        throw new Error('Tipo de pessoa é obrigatório');
+      }
+      if (!emailNormalizado) {
+        throw new Error('E-mail é obrigatório');
+      }
+      if (!documentoNormalizado) {
+        throw new Error('Documento (CPF ou CNPJ) é obrigatório');
+      }
+      if (!senhaInformada) {
+        throw new Error('Senha é obrigatória');
+      }
+    } else {
+      if (!nomeNormalizado && !razaoSocialNormalizada) {
+        throw new Error('Informe o nome ou a razão social do parceiro.');
+      }
     }
 
-    const tipoPessoa = data.tipoPessoa;
+    if (emailNormalizado) {
+      new Email(emailNormalizado);
+    }
 
-    this.validarDadosPorTipoPessoa(tipoPessoa, data);
+    if (documentoNormalizado) {
+      this.validarDocumentoPorTipoPessoa(tipoPessoa, documentoNormalizado);
+    }
+
+    if (senhaInformada && senhaInformada.length < 6) {
+      throw new Error('Senha deve ter no mínimo 6 caracteres');
+    }
 
     // ============================================================
-    // 2. VERIFICA SE JÁ EXISTE POR E-MAIL OU DOCUMENTO
+    // 2. VERIFICA SE JÁ EXISTE POR E-MAIL OU DOCUMENTO (SOMENTE SE INFORMADOS)
     // ============================================================
 
     const [parceiroPorEmail, parceiroPorDocumento] = await Promise.all([
-      this.parceiroRepository.findByEmail(data.email),
-      this.parceiroRepository.findByDocumento(data.documento),
+      emailNormalizado
+        ? this.parceiroRepository.findByEmail(emailNormalizado)
+        : Promise.resolve(null),
+      documentoNormalizado
+        ? this.parceiroRepository.findByDocumento(documentoNormalizado)
+        : Promise.resolve(null),
     ]);
 
     // ============================================================
@@ -82,14 +152,12 @@ export class CriarParceiroUseCase {
     }
 
     // ============================================================
-    // 6. GERA HASH DA NOVA SENHA
+    // 6. GERA HASH DA NOVA SENHA (SOMENTE SE INFORMADA)
     // ============================================================
 
-    const senhaHash = await bcrypt.hash(data.senha, 10);
-
-    // Cadastro feito pelo admin continua sendo aprovado automaticamente.
-    const criadoPorAdmin =
-      data.comoConheceu === 'Criado pelo Administrador';
+    const senhaHash = senhaInformada
+      ? await bcrypt.hash(senhaInformada, 10)
+      : null;
 
     const statusInicial: 'APROVADO' | 'PENDENTE' =
       criadoPorAdmin ? 'APROVADO' : 'PENDENTE';
@@ -98,103 +166,54 @@ export class CriarParceiroUseCase {
     // 7. MONTA DADOS DO PARCEIRO
     // ============================================================
 
-    let parceiroData: any;
+    const parceiroData: any = {
+      tipoPessoa,
 
-    if (tipoPessoa === 'FISICA') {
-      parceiroData = {
-        tipoPessoa: 'FISICA',
+      tipoParceiro:
+        data.tipoParceiro ??
+        (tipoPessoa === 'JURIDICA' ? 'INSTITUCIONAL' : 'SOLIDARIO'),
 
-        tipoParceiro:
-          data.tipoParceiro ?? 'SOLIDARIO',
+      razaoSocial:
+        tipoPessoa === 'JURIDICA'
+          ? razaoSocialNormalizada ?? nomeNormalizado
+          : razaoSocialNormalizada ?? null,
 
-        razaoSocial:
-          data.razaoSocial ?? null,
+      nome:
+        tipoPessoa === 'FISICA'
+          ? nomeNormalizado ?? razaoSocialNormalizada
+          : nomeNormalizado ?? razaoSocialNormalizada,
 
-        nome: data.nome,
+      email: emailNormalizado,
 
-        email: data.email,
+      senhaHash,
 
-        senhaHash,
+      documento: documentoNormalizado,
 
-        documento: data.documento,
+      telefone: data.telefone?.trim() ? data.telefone.trim() : null,
 
-        telefone:
-          data.telefone ?? null,
+      redesSociais: data.redesSociais ?? null,
 
-        redesSociais:
-          data.redesSociais ?? null,
+      aceiteMarketing: data.aceiteMarketing ?? false,
 
-        aceiteMarketing:
-          data.aceiteMarketing ?? false,
+      parceiroIndicadorId: data.parceiroIndicadorId ?? null,
 
-        parceiroIndicadorId:
-          data.parceiroIndicadorId ?? null,
+      outroParceiro: data.outroParceiro ?? null,
 
-        outroParceiro:
-          data.outroParceiro ?? null,
+      comoConheceu:
+        data.comoConheceu ??
+        (criadoPorAdmin ? 'Criado pelo Administrador' : null),
 
-        comoConheceu:
-          data.comoConheceu ?? null,
+      observacao: data.observacao ?? null,
 
-        observacao:
-          data.observacao ?? null,
+      statusAprovacaoParceiro: statusInicial,
 
-        statusAprovacaoParceiro:
-          statusInicial,
+      responsavelLegal:
+        tipoPessoa === 'JURIDICA'
+          ? data.responsavelLegal?.trim() || null
+          : null,
 
-        // Importante caso esteja reaproveitando
-        // um cadastro que antes era PJ.
-        responsavelLegal: null,
-      };
-    } else {
-      parceiroData = {
-        tipoPessoa: 'JURIDICA',
-
-        tipoParceiro:
-          data.tipoParceiro ?? 'INSTITUCIONAL',
-
-        razaoSocial:
-          data.razaoSocial,
-
-        nome:
-          data.nome ?? null,
-
-        email:
-          data.email,
-
-        senhaHash,
-
-        documento:
-          data.documento,
-
-        telefone:
-          data.telefone ?? null,
-
-        redesSociais:
-          data.redesSociais ?? null,
-
-        aceiteMarketing:
-          data.aceiteMarketing ?? false,
-
-        parceiroIndicadorId:
-          data.parceiroIndicadorId ?? null,
-
-        outroParceiro:
-          data.outroParceiro ?? null,
-
-        comoConheceu:
-          data.comoConheceu ?? null,
-
-        observacao:
-          data.observacao ?? null,
-
-        statusAprovacaoParceiro:
-          statusInicial,
-
-        responsavelLegal:
-          data.responsavelLegal,
-      };
-    }
+      criadoPorAdmin,
+    };
 
     // ============================================================
     // 8. CRIA NOVO OU ATUALIZA O REJEITADO
@@ -243,16 +262,16 @@ export class CriarParceiroUseCase {
         data.categoria ?? 7,
 
       cep:
-        data.cep,
+        data.cep ?? '',
 
       logradouro:
-        data.logradouro,
+        data.logradouro ?? '',
 
       numero:
-        data.numero,
+        data.numero ?? '',
 
       bairro:
-        data.bairro,
+        data.bairro ?? '',
 
       cidade:
         data.cidade ?? 'Não informado',
@@ -278,13 +297,22 @@ export class CriarParceiroUseCase {
         statusInicial,
 
       nomePontoColeta:
-        `Ponto ${data.nome}`,
+        data.nomePontoColeta?.trim() ||
+        (nomeNormalizado
+          ? `Ponto ${nomeNormalizado}`
+          : razaoSocialNormalizada
+            ? `Ponto ${razaoSocialNormalizada}`
+            : 'Ponto de Coleta'),
 
       longitude:
-        String(data.longitude),
+        data.longitude !== undefined && data.longitude !== null
+          ? String(data.longitude)
+          : '',
 
       latitude:
-        String(data.latitude),
+        data.latitude !== undefined && data.latitude !== null
+          ? String(data.latitude)
+          : '',
     };
 
     // ============================================================
@@ -322,10 +350,10 @@ export class CriarParceiroUseCase {
     }
 
     // ============================================================
-    // 12. ENVIA E-MAIL
+    // 12. ENVIA E-MAIL (SOMENTE SE PARCEIRO POSSUIR E-MAIL)
     // ============================================================
 
-    if (statusInicial === 'PENDENTE') {
+    if (statusInicial === 'PENDENTE' && parceiro.email?.trim()) {
       this.enviarEmailConfirmacao(parceiro).catch(
         (err) => {
           console.error(
@@ -358,14 +386,14 @@ export class CriarParceiroUseCase {
   // VALIDAÇÃO DE DOCUMENTO
   // ==============================================================
 
-  private validarDadosPorTipoPessoa(
-    tipoPessoa: 'FISICA' | 'JURIDICA',
-    data: CriarParceiroDTO
+  private validarDocumentoPorTipoPessoa(
+    tipoPessoa: 'FISICA' | 'JURIDICA' | null,
+    documentoValor: string
   ) {
     let documento: Documento;
 
     try {
-      documento = new Documento(data.documento);
+      documento = new Documento(documentoValor);
     } catch (error) {
       throw new Error(
         'Documento inválido: ' +
@@ -415,10 +443,12 @@ export class CriarParceiroUseCase {
   private async enviarEmailConfirmacao(
     parceiro: {
       razaoSocial: string | null;
-      email: string;
+      email: string | null;
       nome: string | null;
     }
   ) {
+    if (!parceiro.email?.trim()) return;
+
     const template =
       renderParceiroStatusEmail({
         nome:

@@ -2,6 +2,14 @@ import { Parceiro } from '../../domain/entities/Parceiro';
 import { IParceiroRepository } from '../../domain/repositories/IParceiroRepository';
 import { pool } from '../../shared/config/db';
 import { PoolClient } from "pg";
+import {
+  PLACEHOLDER_SENHA_HASH,
+  gerarPlaceholderDocumento,
+  gerarPlaceholderEmail,
+  isPlaceholderDocumento,
+  isPlaceholderEmail,
+  isPlaceholderSenhaHash,
+} from '../../shared/utils/placeholder-utils';
 export class DBScriptParceiroRepository implements IParceiroRepository {
   private async obterOuCriarParceiroIndicador(
     nomeOutroParceiro: string
@@ -264,21 +272,33 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
         RETURNING *
         `,
         [
-          data.tipoPessoa,
+          data.tipoPessoa ?? null,
 
           data.tipoParceiro,
 
-          data.razaoSocial,
+          data.razaoSocial?.trim()
+            ? data.razaoSocial.trim()
+            : data.nome?.trim()
+              ? data.nome.trim()
+              : 'Não informado',
 
-          data.nome,
+          data.nome?.trim()
+            ? data.nome.trim()
+            : data.razaoSocial?.trim()
+              ? data.razaoSocial.trim()
+              : 'Não informado',
 
-          data.email,
+          data.email?.trim()
+            ? data.email.trim().toLowerCase()
+            : gerarPlaceholderEmail(),
 
-          data.senhaHash,
+          data.senhaHash ?? PLACEHOLDER_SENHA_HASH,
 
-          data.documento,
+          data.documento?.trim()
+            ? data.documento.trim()
+            : gerarPlaceholderDocumento(),
 
-          data.telefone,
+          data.telefone?.trim() ? data.telefone.trim() : null,
 
           data.responsavelLegal ?? null,
 
@@ -334,6 +354,10 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
   async findByEmail(
     email: string
   ): Promise<Parceiro | null> {
+    if (!email || !email.trim() || isPlaceholderEmail(email)) {
+      return null;
+    }
+
     try {
       const result = await pool.query(
         `
@@ -408,6 +432,10 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
   async findByDocumento(
     documento: string
   ): Promise<Parceiro | null> {
+    if (!documento || !documento.trim() || isPlaceholderDocumento(documento)) {
+      return null;
+    }
+
     try {
       const result = await pool.query(
         `
@@ -460,6 +488,29 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
       if (data.nome !== undefined) {
         fields.push(`nome = $${index++}`);
         values.push(data.nome);
+      }
+
+      if (data.email !== undefined) {
+        fields.push(`email = $${index++}`);
+        values.push(
+          typeof data.email === 'string' && data.email.trim()
+            ? data.email.trim().toLowerCase()
+            : gerarPlaceholderEmail()
+        );
+      }
+
+      if (data.documento !== undefined) {
+        fields.push(`documento = $${index++}`);
+        values.push(
+          typeof data.documento === 'string' && data.documento.trim()
+            ? data.documento.trim()
+            : gerarPlaceholderDocumento()
+        );
+      }
+
+      if (data.tipoPessoa !== undefined) {
+        fields.push(`tipo_pessoa = $${index++}`);
+        values.push(data.tipoPessoa);
       }
 
       if (data.telefone !== undefined) {
@@ -573,7 +624,7 @@ export class DBScriptParceiroRepository implements IParceiroRepository {
         );
 
         values.push(
-          data.senhaHash
+          data.senhaHash || PLACEHOLDER_SENHA_HASH
         );
       }
       if (data.indicadorOrigemId !== undefined) {
@@ -872,9 +923,9 @@ async findByIndicadorOrigemId(
       tipoParceiro: data.tipo_parceiro,
       razaoSocial: data.razao_social,
       nome: data.nome,
-      email: data.email,
-      senhaHash: data.senha_hash,
-      documento: data.documento,
+      email: isPlaceholderEmail(data.email) ? null : data.email,
+      senhaHash: isPlaceholderSenhaHash(data.senha_hash) ? null : data.senha_hash,
+      documento: isPlaceholderDocumento(data.documento) ? null : data.documento,
       telefone: data.telefone,
       responsavelLegal:
         data.responsavel_legal,

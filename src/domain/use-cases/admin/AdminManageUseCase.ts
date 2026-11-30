@@ -420,7 +420,7 @@ export class AdminManageUseCase {
 
   async atualizarParceiro(
     id: number,
-    dados: Partial<Parceiro>,
+    dados: Partial<Parceiro> & { senha?: string | null },
   ): Promise<Parceiro> {
     if (!id) {
       throw new Error(
@@ -428,65 +428,108 @@ export class AdminManageUseCase {
       );
     }
 
+    const dadosAtualizacao: Partial<Parceiro> = {
+      ...dados,
+    };
+    delete (dadosAtualizacao as { senha?: string | null }).senha;
+
     /*
-     * EMAIL
+     * EMAIL (opcional; se preenchido valida unicidade e normaliza)
      */
-    if (dados.email) {
-      const email =
-        this.normalizarEmail(
-          dados.email,
-        );
+    if (dados.email !== undefined) {
+      const emailLimpo =
+        typeof dados.email === 'string'
+          ? dados.email.trim().toLowerCase()
+          : '';
 
-      const existing =
-        await this.parceiroRepo
-          .findByEmail(
-            email,
+      if (!emailLimpo) {
+        dadosAtualizacao.email = null;
+      } else {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(emailLimpo)) {
+          throw new Error('E-mail inválido');
+        }
+
+        const existing =
+          await this.parceiroRepo
+            .findByEmail(
+              emailLimpo,
+            );
+
+        if (
+          existing &&
+          existing.id !== id
+        ) {
+          throw new Error(
+            'Email já está em uso',
           );
+        }
 
-      if (
-        existing &&
-        existing.id !== id
-      ) {
-        throw new Error(
-          'Email já está em uso',
-        );
+        dadosAtualizacao.email =
+          emailLimpo;
       }
-
-      dados.email =
-        email;
     }
 
     /*
-     * DOCUMENTO
+     * DOCUMENTO (opcional; se preenchido valida CPF/CNPJ e unicidade)
      */
-    if (dados.documento) {
-      const documento =
-        this.normalizarDocumento(
-          dados.documento,
-        );
+    if (dados.documento !== undefined) {
+      const documentoLimpo =
+        typeof dados.documento === 'string'
+          ? this.normalizarDocumento(dados.documento)
+          : '';
 
-      const existing =
-        await this.parceiroRepo
-          .findByDocumento(
-            documento,
+      if (!documentoLimpo) {
+        dadosAtualizacao.documento = null;
+      } else {
+        if (
+          documentoLimpo.length !== 11 &&
+          documentoLimpo.length !== 14
+        ) {
+          throw new Error(
+            'Documento inválido. Informe um CPF (11 dígitos) ou CNPJ (14 dígitos)',
           );
+        }
 
-      if (
-        existing &&
-        existing.id !== id
-      ) {
+        const existing =
+          await this.parceiroRepo
+            .findByDocumento(
+              documentoLimpo,
+            );
+
+        if (
+          existing &&
+          existing.id !== id
+        ) {
+          throw new Error(
+            'Documento já está em uso',
+          );
+        }
+
+        dadosAtualizacao.documento =
+          documentoLimpo;
+      }
+    }
+
+    /*
+     * SENHA (opcional; permite habilitar ou redefinir acesso à área do parceiro)
+     */
+    if (typeof dados.senha === 'string' && dados.senha.trim() !== '') {
+      if (dados.senha.length < 6) {
         throw new Error(
-          'Documento já está em uso',
+          'A senha deve ter no mínimo 6 caracteres',
         );
       }
 
-      dados.documento =
-        documento;
+      dadosAtualizacao.senhaHash = await bcrypt.hash(
+        dados.senha,
+        10,
+      );
     }
 
     return await this.parceiroRepo.update(
       id,
-      dados,
+      dadosAtualizacao,
     );
   }
 
@@ -1456,7 +1499,7 @@ export class AdminManageUseCase {
           parceiroLocal.id,
 
         email:
-          parceiroLocal.email,
+          parceiroLocal.email ?? '',
       },
 
       /*
@@ -1467,7 +1510,7 @@ export class AdminManageUseCase {
         senhaTemporaria
           ? {
               email:
-                parceiroLocal.email,
+                parceiroLocal.email ?? '',
 
               senhaTemporaria,
 

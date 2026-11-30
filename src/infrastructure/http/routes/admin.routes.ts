@@ -205,6 +205,45 @@ router.use(AuthMiddleware.verify, AuthMiddleware.requireRole('admin'));
  */
 router.get('/me', (req, res) => adminController.me(req, res));
 
+/**
+ * @swagger
+ * /admin/historico:
+ *   get:
+ *     summary: Lista o histórico de movimentações administrativas
+ *     tags: [Admin]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: entidade
+ *         schema:
+ *           type: string
+ *           enum: [PARCEIRO, PONTO_COLETA, SOLICITACAO_COLETA, PARCEIRO_INDICADOR, ADMIN]
+ *       - in: query
+ *         name: acao
+ *         schema:
+ *           type: string
+ *           enum: [CRIAR, EDITAR, APROVAR, REJEITAR, ATUALIZAR_STATUS, EXCLUIR]
+ *       - in: query
+ *         name: busca
+ *         schema:
+ *           type: string
+ *       - in: query
+ *         name: page
+ *         schema:
+ *           type: integer
+ *           default: 1
+ *       - in: query
+ *         name: limit
+ *         schema:
+ *           type: integer
+ *           default: 15
+ *     responses:
+ *       200:
+ *         description: Histórico paginado de movimentações
+ */
+router.get('/historico', (req, res) => adminController.listarHistorico(req, res));
+
 // =================================================================
 // ===== PARCEIROS - APROVAÇÃO E LISTAGEM ==========================
 // =================================================================
@@ -256,6 +295,52 @@ router.get('/parceiros/pendentes', (req, res) => adminController.listarPendentes
  *         description: Acesso negado (não é admin)
  */
 router.get('/parceiros', (req, res) => adminController.listarParceiros(req, res));
+
+/**
+ * @swagger
+ * /admin/parceiros:
+ *   post:
+ *     summary: Cria um novo parceiro pelo administrador (aceita cadastro simplificado sem e-mail, CPF/CNPJ ou senha)
+ *     tags: [Admin - Parceiros]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       201:
+ *         description: Parceiro cadastrado e aprovado com sucesso
+ *       400:
+ *         description: Dados inválidos
+ *       401:
+ *         description: Não autenticado
+ *       403:
+ *         description: Acesso negado (não é admin)
+ */
+router.post('/parceiros', (req, res) => adminController.criarParceiro(req, res));
+
+/**
+ * @swagger
+ * /admin/parceiros/{id}:
+ *   put:
+ *     summary: Atualiza dados de um parceiro pelo administrador (incluindo e-mail, documento e senha para habilitar acesso)
+ *     tags: [Admin - Parceiros]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       200:
+ *         description: Parceiro atualizado com sucesso
+ *       400:
+ *         description: Dados inválidos ou conflito de e-mail/documento
+ *       401:
+ *         description: Não autenticado
+ *       403:
+ *         description: Acesso negado (não é admin)
+ */
+router.put('/parceiros/:id', (req, res) => adminController.atualizarParceiro(req, res));
 
 /**
  * @swagger
@@ -568,8 +653,8 @@ router.get('/solicitacoes-coleta', (req, res) => adminController.listarSolicitac
  *       403:
  *         description: Acesso negado (não é admin)
  */
-router.post('/solicitacoes-coleta', (req, res) => 
-  criarSolicitacaoColetaAdminUseCase.execute( req.body)
+router.post('/solicitacoes-coleta', (req, res) =>
+  adminController.criar(req, res)
 );
 
 /**
